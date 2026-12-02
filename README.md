@@ -426,3 +426,5 @@ Le nouveau cluster est vide : refaites l'étape 1 du TP 6 (namespace et label), 
 **Docker Hub refuse de télécharger** (« You have reached your pull rate limit », erreur 429). Sans compte, Docker Hub limite les téléchargements par adresse IP (100 par période de 6 heures) ; sur le Wi-Fi de l'école, toute la promotion partage la même adresse. Téléchargez les images des outils **à l'avance**, chez vous (TP 0, étape 3) ; un `docker login` avec un compte Docker Hub gratuit relève la limite ; en dernier recours, demandez au formateur les images en archive (`docker load -i <archive>.tar`). gitleaks et cosign viennent de GHCR, pas de Docker Hub.
 
 **gitleaks redétecte les secrets dans son propre rapport.** Un rapport écrit sans `--redact` contient les secrets en clair, et `gitleaks dir` les retrouve dans `gitleaks.json`. Supprimez le rapport, relancez avec `--redact` (TP 1, étape 5), et vérifiez que `gitleaks.json` est dans le `.gitignore`. S'il a été commité, c'est un nouveau secret dans l'historique : traitez-le comme tel.
+
+<!-- Validation du pipeline TP4 -->
