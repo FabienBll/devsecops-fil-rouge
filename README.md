@@ -223,6 +223,21 @@ Aide pour épingler : la page de chaque action sur GitHub donne le SHA du commit
    - aucun secret : il sera fourni au lancement.
 4. Reconstruisez (`cantine:v2`), refaites les mesures, comparez dans un petit tableau avant et après.
 
+**Aide, partie 1**
+
+- L'empreinte de l'image de base, pour l'épingler :
+  ```bash
+  docker pull python:3.12-slim
+  docker inspect --format "{{index .RepoDigests 0}}" python:3.12-slim
+  ```
+  Puis, dans les deux étapes : `FROM python:3.12-slim@sha256:<empreinte>`.
+- L'utilisateur non root : `RUN useradd --create-home --uid 10001 cantine`, puis `USER 10001`. **Piège** : l'application crée sa base `cantine.db` dans son dossier de travail. Ce dossier doit appartenir à l'utilisateur, sinon le conteneur s'arrête au démarrage : ajoutez `RUN chown 10001:10001 /app` (votre `WORKDIR`) avant `USER 10001`, et copiez l'application avec `COPY --chown=10001:10001 app/ ./app/`.
+- Le `HEALTHCHECK` : l'image `slim` n'a pas `curl`. Interrogez `/health` avec Python :
+  ```dockerfile
+  HEALTHCHECK --interval=30s --timeout=3s CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+  ```
+- La forme exec : `CMD ["python", "app/app.py"]` suffit. Vérifiez ensuite : `docker run -d -p 5000:5000 cantine:v2`, puis, au bout d'une minute, `docker ps` doit afficher `(healthy)`.
+
 ### Partie 2 · SBOM (8 min)
 
 5. Produisez le SBOM de l'image :
@@ -245,6 +260,24 @@ Aide pour épingler : la page de chaque action sur GitHub donne le SHA du commit
    docker run --rm ghcr.io/sigstore/cosign/cosign:v3.1.4 verify ghcr.io/<votre-compte>/cantine@sha256:<empreinte> --certificate-identity "https://github.com/<votre-compte>/devsecops-fil-rouge/.github/workflows/ci.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com
    ```
    Question : pourquoi vérifier une identité exacte (dépôt, fichier de workflow et branche) plutôt que « n'importe quel workflow de mon compte » ?
+
+**Aide, partie 3** : les briques du job, à assembler (actions épinglées par SHA, versions vérifiées le 02/12/2026)
+
+- Le déclenchement : `if: github.event_name == 'push' && github.ref == 'refs/heads/main'` et `needs:` avec les noms de vos jobs du TP 4.
+- Le nom de l'image en minuscules (GHCR l'exige), sans mettre l'expression dans le `run` :
+  ```yaml
+  - name: Nom de l'image
+    env:
+      OWNER: ${{ github.repository_owner }}
+    run: echo "IMAGE=ghcr.io/${OWNER,,}/cantine" >> "$GITHUB_ENV"
+  ```
+- La connexion à GHCR, avec le jeton du workflow passé par l'environnement de l'étape : `env:` avec `GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` et `GH_ACTOR: ${{ github.actor }}`, puis `run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin`.
+- L'empreinte, lue après le `docker push` ; c'est elle qu'on signe, jamais le tag :
+  ```bash
+  docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA"
+  ```
+- cosign : `uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3`, puis `cosign sign --yes <image@sha256:…>`. En mode keyless, il n'y a aucune clé : c'est la permission `id-token: write` qui fournit l'identité.
+- Le SBOM en artefact : `uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2`, avec `name: sbom` et `path: sbom.cdx.json`.
 
 **Critère de réussite** : moins de vulnérabilités et une image plus petite en v2 ; une image publiée sur GHCR, signée, dont la signature se vérifie.
 
